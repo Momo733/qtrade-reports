@@ -1863,3 +1863,16 @@
   first_entry_et: "10:49"
   last_exit_et: "14:08"
   has_chart: true
+- date: "2026-12-01"
+  pnl: -558.0
+  trades: 12
+  wins: 3
+  losses: 9
+  breakeven: 0
+  win_rate: 0.25
+  biggest_win: 98.0
+  biggest_loss: -234.0
+  max_drawdown_usd: -656.0
+  first_entry_et: "10:57"
+  last_exit_et: "14:44"
+  has_chart: true
