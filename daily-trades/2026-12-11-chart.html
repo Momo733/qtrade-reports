@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<!-- chart_schema=9 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>2026-12-11 — Daily Chart</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --win:  #1f9d76;
+    --loss: #d23f3f;
+    --neutral: #6b7280;
+    --grid: #e5e7eb;
+    --bg:   #fafbfc;
+    --card: #ffffff;
+    --ink-1: #111827;
+    --ink-2: #4b5563;
+    --ink-3: #6b7280;
+    --accent: #2563eb;
+  }
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    background: var(--bg);
+    color: var(--ink-1);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+                  "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    font-size: 14px;
+  }
+  body {
+    padding: 18px 22px 28px;
+    box-sizing: border-box;
+  }
+  .page-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 12px 16px;
+    margin-bottom: 10px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--grid);
+  }
+  .page-head h1 {
+    font-size: 19px;
+    font-weight: 600;
+    margin: 0;
+    color: var(--ink-1);
+  }
+  .page-head .meta {
+    color: var(--ink-2);
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+  }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 18px;
+    font-size: 12px;
+    color: var(--ink-2);
+    margin-bottom: 10px;
+  }
+  .legend strong { color: var(--ink-1); margin-right: 6px; }
+  .legend .win  { color: var(--win);  font-weight: 600; }
+  .legend .loss { color: var(--loss); font-weight: 600; }
+
+  .chart-card {
+    background: var(--card);
+    border: 1px solid var(--grid);
+    border-radius: 10px;
+    padding: 6px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  }
+  #chart {
+    width: 100%;
+    height: calc(100vh - 240px);
+    min-height: 560px;
+  }
+
+  /* trade table — clean, dense, easy to scan */
+  table.trades {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 22px;
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
+    background: var(--card);
+    border: 1px solid var(--grid);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  table.trades caption {
+    text-align: left;
+    padding: 12px 14px 8px;
+    font-weight: 600;
+    color: var(--ink-1);
+    background: var(--card);
+    caption-side: top;
+  }
+  table.trades th, table.trades td {
+    padding: 7px 10px;
+    text-align: right;
+    border-bottom: 1px solid var(--grid);
+  }
+  table.trades th {
+    background: #f6f8fa;
+    color: var(--ink-2);
+    font-weight: 600;
+    font-size: 11.5px;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    border-bottom: 1px solid var(--grid);
+    position: sticky;
+    top: 0;
+  }
+  table.trades th:first-child, table.trades td:first-child { text-align: center; width: 38px; color: var(--ink-3); }
+  table.trades th:nth-child(2), table.trades td:nth-child(2) { text-align: left; font-family: monospace; font-size: 11.5px; }
+  table.trades th:last-child, table.trades td:last-child { text-align: left; }
+  table.trades tbody tr:last-child td { border-bottom: 0; }
+  table.trades tbody tr:hover td { background: #f6f8fa; }
+  table.trades td.dir-call { color: var(--win);  font-weight: 600; }
+  table.trades td.dir-put  { color: var(--loss); font-weight: 600; }
+  table.trades tr.win  td.pnl { color: var(--win);  font-weight: 600; }
+  table.trades tr.loss td.pnl { color: var(--loss); font-weight: 600; }
+
+  /* When embedded in an iframe inside the daily page the table is
+     redundant with the markdown table below it; hide it there. */
+  body.embedded table.trades { display: none; }
+
+  /* Pinned copy card — shows on click of an entry/exit marker. The
+     Plotly default hover popup is non-interactive (mouse-out kills
+     it), so we replicate the data into a click-pinned overlay that
+     hosts a real Copy button. */
+  #qt-copy-card {
+    position: fixed;
+    z-index: 1000;
+    width: 320px;
+    background: var(--card);
+    border: 1px solid var(--grid);
+    border-radius: 8px;
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.14);
+    padding: 10px 12px 12px;
+    font-size: 13px;
+    color: var(--ink-1);
+  }
+  #qt-copy-card[hidden] { display: none; }
+  #qt-copy-card .qt-card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+  #qt-copy-card .qt-card-title {
+    font-weight: 600;
+    color: var(--ink-1);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  #qt-copy-card pre {
+    margin: 4px 0 10px;
+    padding: 8px 10px;
+    background: #f6f8fa;
+    border: 1px solid var(--grid);
+    border-radius: 4px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+    line-height: 1.45;
+    white-space: pre-wrap;
+    word-break: break-all;
+    color: var(--ink-1);
+  }
+  #qt-copy-card button {
+    cursor: pointer;
+    border-radius: 4px;
+    border: 1px solid var(--grid);
+    background: var(--card);
+    font-size: 12px;
+    padding: 5px 12px;
+    color: var(--ink-1);
+    font-family: inherit;
+  }
+  #qt-copy-card button.qt-card-copy {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+    font-weight: 600;
+    width: 100%;
+  }
+  #qt-copy-card button.qt-card-copy:hover { filter: brightness(1.05); }
+  #qt-copy-card button.qt-card-copy.copied { background: var(--win); border-color: var(--win); }
+  #qt-copy-card button.qt-card-close {
+    background: transparent;
+    border: none;
+    color: var(--ink-3);
+    font-size: 18px;
+    line-height: 1;
+    padding: 0 4px;
+  }
+  #qt-copy-card button.qt-card-close:hover { color: var(--ink-1); }
+</style>
+<script src="/qtrade-reports/assets/plotly-2.35.2.min.js"></script>
+</head>
+<body>
+<div class="page-head">
+  <h1>2026-12-11 <span style="color:var(--ink-3); font-weight:400;">· QQQ 1-min</span></h1>
+  <div class="meta">open 633.65 · close 640.34 · high 645.28 · low 631.67 · 391 bars · 0 trades · 69 signals</div>
+</div>
+<div class="legend">
+  <strong>Entry</strong>
+  <span>▲ call</span><span>▼ put</span>
+  <span class="win">● win</span><span class="loss">● loss</span>
+  <strong style="margin-left:8px;">Exit</strong>
+  <span>✕ stop_loss</span>
+  <span>★ trailing / partial</span>
+  <span>● trend_stop</span>
+  <span>◆ timeout</span>
+  <span>⬢ climax</span>
+  <strong style="margin-left:8px;">持仓期信号</strong>
+  <span>◇ 空心=持仓中观察（满足未开 / 被拦）· 见图例切换</span>
+</div>
+<div class="chart-card"><div id="chart"></div></div>
+
+<div id="qt-copy-card" hidden role="dialog" aria-label="Trade info">
+  <div class="qt-card-head">
+    <span class="qt-card-title" data-qt-card-title></span>
+    <button type="button" class="qt-card-close" data-qt-card-close aria-label="Close">×</button>
+  </div>
+  <pre data-qt-card-text></pre>
+  <button type="button" class="qt-card-copy" data-qt-card-copy>复制</button>
+</div>
+<script>
+const FIG = {"data":[{"type":"candlestick","x":["09:30","09:31","09:32","09:33","09:34","09:35","09:36","09:37","09:38","09:39","09:40","09:41","09:42","09:43","09:44","09:45","09:46","09:47","09:48","09:49","09:50","09:51","09:52","09:53","09:54","09:55","09:56","09:57","09:58","09:59","10:00","10:01","10:02","10:03","10:04","10:05","10:06","10:07","10:08","10:09","10:10","10:11","10:12","10:13","10:14","10:15","10:16","10:17","10:18","10:19","10:20","10:21","10:22","10:23","10:24","10:25","10:26","10:27","10:28","10:29","10:30","10:31","10:32","10:33","10:34","10:35","10:36","10:37","10:38","10:39","10:40","10:41","10:42","10:43","10:44","10:45","10:46","10:47","10:48","10:49","10:50","10:51","10:52","10:53","10:54","10:55","10:56","10:57","10:58","10:59","11:00","11:01","11:02","11:03","11:04","11:05","11:06","11:07","11:08","11:09","11:10","11:11","11:12","11:13","11:14","11:15","11:16","11:17","11:18","11:19","11:20","11:21","11:22","11:23","11:24","11:25","11:26","11:27","11:28","11:29","11:30","11:31","11:32","11:33","11:34","11:35","11:36","11:37","11:38","11:39","11:40","11:41","11:42","11:43","11:44","11:45","11:46","11:47","11:48","11:49","11:50","11:51","11:52","11:53","11:54","11:55","11:56","11:57","11:58","11:59","12:00","12:01","12:02","12:03","12:04","12:05","12:06","12:07","12:08","12:09","12:10","12:11","12:12","12:13","12:14","12:15","12:16","12:17","12:18","12:19","12:20","12:21","12:22","12:23","12:24","12:25","12:26","12:27","12:28","12:29","12:30","12:31","12:32","12:33","12:34","12:35","12:36","12:37","12:38","12:39","12:40","12:41","12:42","12:43","12:44","12:45","12:46","12:47","12:48","12:49","12:50","12:51","12:52","12:53","12:54","12:55","12:56","12:57","12:58","12:59","13:00","13:01","13:02","13:03","13:04","13:05","13:06","13:07","13:08","13:09","13:10","13:11","13:12","13:13","13:14","13:15","13:16","13:17","13:18","13:19","13:20","13:21","13:22","13:23","13:24","13:25","13:26","13:27","13:28","13:29","13:30","13:31","13:32","13:33","13:34","13:35","13:36","13:37","13:38","13:39","13:40","13:41","13:42","13:43","13:44","13:45","13:46","13:47","13:48","13:49","13:50","13:51","13:52","13:53","13:54","13:55","13:56","13:57","13:58","13:59","14:00","14:01","14:02","14:03","14:04","14:05","14:06","14:07","14:08","14:09","14:10","14:11","14:12","14:13","14:14","14:15","14:16","14:17","14:18","14:19","14:20","14:21","14:22","14:23","14:24","14:25","14:26","14:27","14:28","14:29","14:30","14:31","14:32","14:33","14:34","14:35","14:36","14:37","14:38","14:39","14:40","14:41","14:42","14:43","14:44","14:45","14:46","14:47","14:48","14:49","14:50","14:51","14:52","14:53","14:54","14:55","14:56","14:57","14:58","14:59","15:00","15:01","15:02","15:03","15:04","15:05","15:06","15:07","15:08","15:09","15:10","15:11","15:12","15:13","15:14","15:15","15:16","15:17","15:18","15:19","15:20","15:21","15:22","15:23","15:24","15:25","15:26","15:27","15:28","15:29","15:30","15:31","15:32","15:33","15:34","15:35","15:36","15:37","15:38","15:39","15:40","15:41","15:42","15:43","15:44","15:45","15:46","15:47","15:48","15:49","15:50","15:51","15:52","15:53","15:54","15:55","15:56","15:57","15:58","15:59","16:00"],"open":[633.65,634.88,634.57,633.92,635.8,634.55,634.68,633.77,632.5,632.88,633.37,632.84,632.36,633.24,633.04,632.93,632.53,632.16,633.44,633.92,634.51,634.65,635.08,635.53,634.87,635.18,635.72,635.01,634.5,632.86,632.37,632.63,633.35,632.98,634.67,634.35,634.4,634.03,634.23,634.69,635.09,635.21,634.5,635.39,635.93,635.19,633.92,634.23,634.47,634.18,633.7,634.81,635.12,635.69,636.95,637.18,636.81,637.1,636.99,636.73,636.91,638.64,639.04,639.24,638.26,638.46,638.22,637.48,637.71,637.29,637.89,638.04,638.87,638.19,637.72,637.86,638.58,638.57,638.76,638.47,638.49,638.57,638.92,639.44,639.14,639.83,640.56,639.88,639.7,640.16,640.24,640.34,640.28,640.24,639.67,639.0,639.66,639.5,639.68,640.43,640.61,640.76,640.25,640.54,640.19,640.04,640.5,640.53,641.46,641.28,641.44,641.86,641.84,642.69,643.08,642.98,643.26,643.2,643.62,643.86,643.52,644.35,644.92,644.83,644.92,644.5,644.33,644.48,644.14,643.84,643.48,643.03,642.92,642.3,642.56,642.51,641.55,641.69,641.11,641.12,641.38,641.12,641.94,642.16,641.76,642.16,642.6,642.29,642.27,642.19,642.51,642.1,642.07,642.23,642.17,643.1,642.33,642.47,642.78,643.08,643.89,643.82,643.59,643.59,643.55,643.29,643.41,642.86,642.91,642.57,642.42,642.5,642.41,642.01,642.04,641.74,641.46,641.73,642.01,642.2,642.19,642.65,642.67,642.53,642.89,642.63,642.54,642.21,642.41,642.32,642.49,642.21,642.61,642.79,642.83,643.27,643.01,642.82,642.95,643.09,642.95,643.2,643.28,643.68,643.71,643.74,643.81,643.71,643.33,643.38,643.63,643.73,643.36,643.37,643.32,643.32,643.1,643.34,643.41,643.43,643.52,644.0,644.03,644.23,644.06,644.07,643.43,643.35,643.38,643.09,643.18,643.19,642.97,642.9,642.96,643.26,643.47,643.75,643.55,643.28,643.23,643.85,643.59,643.63,643.85,643.86,643.86,644.03,643.98,643.74,643.81,643.82,643.71,643.66,643.79,643.94,643.95,643.71,643.84,643.9,643.99,643.8,643.73,643.79,643.6,643.4,643.11,643.02,643.09,642.92,643.0,642.68,642.69,642.75,642.5,642.61,642.44,642.13,642.12,642.05,641.97,641.83,641.91,641.93,642.04,642.12,642.05,641.93,641.97,641.93,642.02,641.3,641.13,641.11,640.85,640.92,641.12,641.62,642.01,642.0,641.78,642.02,641.92,641.95,642.12,642.35,642.33,641.75,641.68,642.08,641.95,641.82,641.83,641.9,642.04,642.01,642.12,641.99,642.0,641.93,641.7,641.81,641.82,641.74,641.58,641.26,640.99,640.86,640.88,640.84,641.1,640.94,640.55,640.5,640.33,640.46,640.28,640.0,639.67,640.12,640.41,640.0,640.02,639.87,639.62,639.27,639.59,639.36,639.47,639.69,639.93,639.9,639.81,639.89,639.76,639.5,639.7,639.5,639.3,639.1,639.09,639.48,640.16,640.74,640.58,640.26,640.52,640.39,640.7,641.05,640.87,640.52,640.96,641.09,641.0,640.88,640.94,640.8,640.46,640.77,640.4,639.92,639.64,639.68,639.53,639.85,640.63,640.6,641.0,641.2,640.4],"high":[635.26,635.62,634.78,636.44,636.58,635.14,635.23,634.37,632.94,633.78,633.72,633.19,633.5,634.04,633.42,633.33,633.26,633.77,633.74,634.62,635.79,635.61,636.34,635.83,635.83,635.92,635.87,635.55,634.51,633.0,632.95,633.36,633.91,634.8,635.33,634.84,634.61,635.0,634.93,635.22,635.26,635.36,635.33,636.83,636.01,635.33,634.52,634.5,634.67,634.3,634.9,635.45,635.83,636.73,637.77,637.55,637.72,637.8,637.31,637.34,638.72,639.21,639.55,639.29,638.56,638.65,638.25,637.83,637.73,637.94,638.16,638.91,638.97,638.22,638.02,638.67,638.64,638.91,638.81,638.68,638.67,639.25,639.42,639.61,639.97,640.58,640.69,640.44,640.19,640.29,640.88,640.61,640.34,640.53,639.71,639.61,639.82,640.02,640.51,640.92,640.91,640.86,640.62,640.57,640.46,640.71,640.68,641.27,641.74,641.49,641.87,642.05,642.61,643.28,643.53,643.29,643.56,643.59,643.95,643.87,644.52,644.91,645.08,645.28,644.93,644.61,644.64,644.5,644.17,643.98,643.48,643.07,642.92,642.5,642.68,642.63,641.85,641.72,641.27,641.36,641.74,641.66,642.39,642.28,642.26,642.53,643.05,642.56,642.42,642.46,642.77,642.16,642.3,642.36,642.43,643.27,642.59,642.98,643.21,643.77,644.12,644.15,643.71,643.67,643.75,643.63,643.45,643.08,642.94,642.64,642.54,642.57,642.41,642.13,642.08,641.85,641.79,642.08,642.37,642.32,642.93,643.01,643.0,642.82,642.95,642.86,642.62,642.5,642.67,642.64,642.5,642.97,642.73,643.04,643.39,643.5,643.09,643.0,643.1,643.16,643.37,643.52,643.79,643.88,643.88,643.94,643.81,643.71,643.36,643.51,643.9,643.81,643.36,643.56,643.39,643.42,643.36,643.5,643.53,643.63,644.04,644.27,644.3,644.3,644.34,644.07,643.48,643.39,643.43,643.2,643.24,643.19,643.2,643.03,643.41,643.56,643.87,643.83,643.62,643.32,643.88,643.86,643.72,643.91,643.97,643.93,644.27,644.15,643.99,643.76,643.92,643.89,643.84,643.87,643.96,644.16,643.99,643.93,643.93,643.92,644.15,644.05,643.76,643.79,643.71,643.59,643.18,643.15,643.09,643.02,643.02,642.77,642.77,642.78,642.66,642.7,642.44,642.41,642.18,642.23,642.0,642.02,642.04,642.21,642.26,642.21,642.2,642.18,642.06,642.14,642.11,641.3,641.16,641.16,641.0,641.14,641.63,642.05,642.1,642.12,642.05,642.21,642.04,642.27,642.6,642.5,642.33,641.83,642.17,642.41,642.08,641.88,642.01,642.15,642.12,642.08,642.32,642.13,642.04,642.0,641.99,642.02,641.82,641.74,641.65,641.26,641.0,640.96,641.04,641.22,641.13,640.97,640.57,640.67,640.48,640.49,640.31,640.02,640.16,640.49,640.43,640.13,640.02,639.87,639.64,639.71,639.64,639.55,639.91,640.1,640.15,639.92,640.01,639.98,639.96,639.88,639.7,639.59,639.54,639.34,639.39,640.38,640.7,641.11,640.67,640.38,640.56,640.82,640.9,641.38,641.0,641.09,641.16,641.12,641.04,640.96,640.98,640.85,640.92,640.77,641.22,640.03,639.93,640.07,640.15,641.65,640.87,641.01,641.41,641.47,640.48],"low":[633.16,634.41,633.35,633.8,634.84,633.66,633.8,632.2,631.8,632.54,632.64,631.78,632.26,632.88,632.64,632.19,632.1,632.16,632.52,633.62,634.5,634.42,635.03,634.58,634.68,635.12,634.67,634.07,632.73,632.07,631.67,632.58,632.95,632.98,634.32,633.9,633.76,633.81,634.18,634.31,634.5,634.4,634.5,635.05,635.08,634.08,633.7,634.02,634.0,633.2,633.48,634.53,635.07,635.66,636.85,636.8,636.6,636.85,636.23,636.63,636.89,638.54,638.92,638.39,637.93,637.65,637.66,636.99,636.99,637.14,637.53,637.97,638.11,637.21,637.49,637.86,638.1,638.51,638.33,638.04,638.03,638.57,638.62,638.95,639.1,639.79,639.8,639.75,639.22,639.83,640.24,639.97,639.83,639.7,638.94,638.95,639.37,639.24,639.67,640.32,640.35,640.35,640.05,640.06,640.01,639.93,640.23,640.49,641.25,641.07,641.23,641.7,641.81,642.31,642.92,642.8,643.12,643.05,643.48,643.3,643.35,644.35,644.63,644.79,644.47,644.02,644.22,643.9,643.66,643.48,642.93,642.63,642.28,642.2,642.3,641.56,641.44,641.04,640.86,641.07,641.27,640.84,641.87,641.72,641.69,642.03,642.33,642.21,642.11,642.15,642.04,641.51,641.62,642.1,642.09,642.25,642.01,642.41,642.77,643.0,643.63,643.6,643.3,643.3,643.21,643.19,642.77,642.54,642.53,642.27,642.2,642.32,641.82,641.88,641.67,641.51,641.37,641.59,642.0,642.03,642.04,642.65,642.55,642.48,642.53,642.39,642.07,642.21,642.26,642.07,642.11,642.17,642.34,642.58,642.82,642.9,642.79,642.43,642.82,642.78,642.95,643.18,643.24,643.59,643.57,643.54,643.4,643.22,643.16,643.31,643.63,643.27,643.0,643.32,643.15,643.06,642.9,643.15,643.29,643.4,643.39,643.97,643.92,644.0,643.96,643.5,643.22,643.09,643.1,642.95,643.06,642.63,642.88,642.73,642.94,643.2,643.47,643.54,643.29,643.07,643.14,643.5,643.37,643.57,643.79,643.74,643.86,643.92,643.75,643.56,643.73,643.57,643.57,643.5,643.74,643.76,643.63,643.68,643.64,643.78,643.76,643.67,643.56,643.54,643.33,643.13,642.89,642.86,642.81,642.86,642.58,642.41,642.52,642.45,642.45,642.24,642.0,641.97,641.85,641.89,641.46,641.69,641.7,641.66,641.9,641.76,641.75,641.87,641.77,641.79,641.22,640.99,640.79,640.74,640.71,640.87,640.97,641.62,641.78,641.75,641.55,641.84,641.83,641.77,642.05,642.31,641.64,641.51,641.6,641.92,641.65,641.65,641.77,641.87,641.96,641.77,641.92,641.92,641.83,641.67,641.7,641.7,641.58,641.54,641.22,640.83,640.68,640.76,640.78,640.75,640.68,640.59,640.32,640.3,640.2,640.12,639.85,639.64,639.51,640.08,639.87,639.93,639.79,639.57,639.16,639.24,639.31,639.2,639.1,639.62,639.72,639.65,639.69,639.68,639.57,639.42,639.37,639.32,639.0,639.02,638.98,639.44,640.16,640.54,640.26,640.03,640.35,640.39,640.57,640.84,640.52,640.48,640.81,640.77,640.71,640.63,640.71,640.39,640.4,640.45,639.81,639.37,639.56,639.48,639.43,639.85,640.51,640.35,641.0,639.89,640.33],"close":[634.99,634.61,633.38,636.0,634.96,634.68,633.88,632.2,632.8,633.18,632.73,632.32,633.17,633.03,633.07,632.77,632.4,633.47,633.74,634.5,634.63,635.37,635.51,634.9,635.3,635.77,634.81,634.25,632.92,632.38,632.38,633.2,633.12,634.45,634.32,634.57,634.01,634.06,634.69,635.2,635.26,634.63,635.1,636.05,635.08,634.19,634.28,634.34,634.17,633.64,634.9,635.17,635.71,636.73,637.23,636.81,637.07,637.16,636.46,637.0,638.67,639.13,639.2,638.41,638.44,638.0,637.68,637.8,636.99,637.86,637.94,638.91,638.26,637.72,637.73,638.55,638.47,638.78,638.4,638.44,638.64,639.0,639.26,639.13,639.68,640.58,639.9,639.84,640.09,640.19,640.57,640.3,640.25,639.77,639.0,639.49,639.5,639.84,640.51,640.82,640.77,640.38,640.43,640.25,640.03,640.65,640.55,641.16,641.29,641.4,641.69,641.86,642.57,643.06,642.98,643.1,643.25,643.59,643.74,643.6,644.29,644.9,644.9,644.95,644.52,644.18,644.43,644.15,643.88,643.53,643.03,642.91,642.34,642.5,642.32,641.66,641.65,641.08,641.13,641.22,641.32,641.66,642.21,641.81,642.22,642.38,642.38,642.31,642.25,642.46,642.15,642.0,642.03,642.19,642.35,642.36,642.44,642.82,643.06,643.77,643.88,643.65,643.69,643.44,643.28,643.29,642.93,643.01,642.64,642.51,642.49,642.42,642.06,642.04,641.72,641.57,641.77,642.02,642.08,642.29,642.65,642.69,642.57,642.76,642.55,642.54,642.27,642.42,642.28,642.51,642.24,642.65,642.73,642.82,643.33,643.07,642.79,642.93,643.02,642.94,643.17,643.34,643.67,643.78,643.71,643.87,643.75,643.22,643.36,643.49,643.79,643.44,643.36,643.36,643.25,643.13,643.32,643.37,643.35,643.51,643.93,644.01,644.16,644.0,644.15,643.51,643.38,643.34,643.1,643.14,643.18,642.95,642.93,642.93,643.29,643.52,643.75,643.6,643.29,643.23,643.82,643.59,643.65,643.84,643.93,643.85,644.05,643.92,643.78,643.75,643.78,643.73,643.64,643.85,643.92,643.96,643.65,643.89,643.85,643.9,643.81,643.68,643.73,643.63,643.39,643.18,643.02,642.95,642.94,642.98,642.63,642.73,642.73,642.49,642.64,642.38,642.22,642.09,642.07,641.89,641.78,641.94,641.98,642.07,642.09,641.97,641.93,641.87,641.96,642.03,641.23,641.15,641.12,640.97,640.94,641.13,641.59,641.93,642.05,641.8,642.02,641.96,641.99,642.11,642.34,642.32,641.7,641.55,642.1,641.97,641.7,641.8,641.9,642.1,642.05,642.05,641.97,641.95,641.9,641.67,641.86,641.85,641.72,641.58,641.25,640.97,640.88,640.82,640.83,641.14,640.93,640.67,640.57,640.3,640.41,640.23,640.01,639.7,640.08,640.39,639.96,639.99,639.79,639.57,639.23,639.59,639.37,639.36,639.75,639.91,639.93,639.84,639.92,639.81,639.64,639.61,639.51,639.37,639.08,639.04,639.29,640.21,640.58,640.55,640.31,640.37,640.35,640.82,640.84,640.85,640.58,641.04,641.09,640.97,640.88,640.92,640.79,640.52,640.81,640.48,639.83,639.62,639.68,639.66,639.88,640.71,640.65,640.98,641.26,640.57,640.34],"name":"QQQ","increasing":{"line":{"color":"#26a69a"},"fillcolor":"#26a69a"},"decreasing":{"line":{"color":"#ef5350"},"fillcolor":"#ef5350"},"hoverlabel":{"namelength":-1}},{"type":"scatter","mode":"markers+text","x":[],"y":[],"marker":{"symbol":[],"color":[],"size":14,"line":{"color":"#222","width":1}},"text":[],"textposition":"top center","textfont":{"size":10,"color":"#222"},"hovertext":[],"hovertemplate":"%{hovertext}<extra></extra>","customdata":[],"name":"entry","showlegend":false},{"type":"scatter","mode":"markers+text","x":[],"y":[],"marker":{"symbol":[],"color":[],"size":14,"line":{"color":"#222","width":1}},"text":[],"textposition":"bottom center","textfont":{"size":10,"color":"#222"},"hovertext":[],"hovertemplate":"%{hovertext}<extra></extra>","customdata":[],"name":"exit","showlegend":false},{"type":"scatter","mode":"markers","x":["09:49","09:50","09:52","09:59","10:03","10:15","10:21","10:22","10:25","10:31","10:32","10:51","10:52","10:54","11:00","11:09","11:18","11:20","11:27","11:31","11:33","11:42","12:17","12:22","12:36","12:37","12:52","13:17","13:58","14:05","14:21","14:22","14:35","14:36","14:37"],"y":[634.5,634.63,635.51,632.38,634.45,634.19,635.17,635.71,636.81,639.13,639.2,639.0,639.26,639.68,640.57,640.82,641.29,641.69,643.59,644.9,644.95,642.34,643.01,642.06,642.27,642.42,643.67,643.34,642.94,642.38,641.15,641.12,642.32,641.7,641.55],"marker":{"symbol":["triangle-up","triangle-up","triangle-up","triangle-down","triangle-up","triangle-down","triangle-up","triangle-up","triangle-up","triangle-up","triangle-up","triangle-up","triangle-up","triangle-up","triangle-up","triangle-up","triangle-up","triangle-up","triangle-up","triangle-up","triangle-up","triangle-down","triangle-down","triangle-down","triangle-down","triangle-down","triangle-up","triangle-down","triangle-down","triangle-down","triangle-down","triangle-down","triangle-up","triangle-down","triangle-down"],"color":"#e67e22","size":9,"line":{"color":"#555","width":0.5}},"hovertext":["信号 09:49:43 · call<br>结果: ✗ 被拦截<br>关卡: Quality Filter<br>未满足: gap_atr14_below_threshold<br><i>点击可复制</i>","信号 09:50:00 · call<br>结果: ✗ 被拦截<br>关卡: Quality Filter<br>未满足: gap_atr14_below_threshold<br><i>点击可复制</i>","信号 09:52:43 · call<br>结果: ✗ 被拦截<br>关卡: Quality Filter<br>未满足: gap_atr14_below_threshold<br><i>点击可复制</i>","信号 09:59:54 · put<br>结果: ✗ 被拦截<br>关卡: Quality Filter<br>未满足: gap_atr14_below_threshold<br><i>点击可复制</i>","信号 10:03:52 · call<br>结果: ✗ 被拦截<br>关卡: Quality Filter<br>未满足: gap_atr14_below_threshold<br><i>点击可复制</i>","信号 10:15:47 · put<br>结果: ✗ 被拦截<br>关卡: Quality Filter<br>未满足: gap_atr14_below_threshold<br><i>点击可复制</i>","信号 10:21:37 · call<br>结果: ✗ 被拦截<br>关卡: Quality Filter<br>未满足: gap_atr14_below_threshold<br><i>点击可复制</i>","信号 10:22:49 · call<br>结果: ✗ 被拦截<br>关卡: Quality Filter<br>未满足: gap_atr14_below_threshold<br><i>点击可复制</i>","信号 10:25:00 · call<br>结果: ✗ 被拦截<br>关卡: Quality Filter<br>未满足: gap_atr14_below_threshold<br><i>点击可复制</i>","信号 10:31:27 · call<br>结果: ✗ 被拦截<br>关卡: Quality Filter<br>未满足: gap_atr14_below_threshold<br><i>点击可复制</i>","信号 10:32:53 · call<br>结果: ✗ 被拦截<br>关卡: Quality Filter<br>未满足: gap_atr14_below_threshold<br><i>点击可复制</i>","信号 10:51:53 · call<br>结果: ✗ 被拦截<br>关卡: Quality Filter<br>未满足: gap_atr14_below_threshold<br><i>点击可复制</i>","信号 10:52:58 · call<br>结果: ✗ 被拦截<br>关卡: Quality Filter<br>未满足: gap_atr14_below_threshold<br><i>点击可复制</i>","信号 10:54:53 · call<br>结果: ✗ 被拦截<br>关卡: Quality Filter<br>未满足: gap_atr14_below_threshold<br><i>点击可复制</i>","信号 11:00:47 · call<br>结果: ✗ 被拦截<br>关卡: Quality Filter<br>未满足: gap_atr14_below_threshold<br><i>点击可复制</i>","信号 11:09:58 · call<br>结果: ✗ 被拦截<br>关卡: Quality Filter<br>未满足: gap_atr14_below_threshold<br><i>点击可复制</i>","信号 11:18:38 · call<br>结果: ✗ 被拦截<br>关卡: Quality Filter<br>未满足: gap_atr14_below_threshold<br><i>点击可复制</i>","信号 11:20:37 · call<br>结果: ✗ 被拦截<br>关卡: Quality Filter<br>未满足: gap_atr14_below_threshold<br><i>点击可复制</i>","信号 11:27:57 · call<br>结果: ✗ 被拦截<br>关卡: Quality Filter<br>未满足: gap_atr14_below_threshold<br><i>点击可复制</i>","信号 11:31:32 · call<br>结果: ✗ 被拦截<br>关卡: Quality Filter<br>未满足: gap_atr14_below_threshold<br><i>点击可复制</i>","信号 11:33:26 · call<br>结果: ✗ 被拦截<br>关卡: Quality Filter<br>未满足: gap_atr14_below_threshold<br><i>点击可复制</i>","信号 11:42:59 · put<br>结果: ✗ 被拦截<br>关卡: Quality Filter<br>未满足: gap_atr14_below_threshold<br><i>点击可复制</i>","信号 12:17:32 · put<br>结果: ✗ 被拦截<br>关卡: Quality Filter<br>未满足: gap_atr14_below_threshold<br><i>点击可复制</i>","信号 12:22:54 · put<br>结果: ✗ 被拦截<br>关卡: Quality Filter<br>未满足: gap_atr14_below_threshold<br><i>点击可复制</i>","信号 12:36:38 · put<br>结果: ✗ 被拦截<br>关卡: Quality Filter<br>未满足: gap_atr14_below_threshold<br><i>点击可复制</i>","信号 12:37:00 · put<br>结果: ✗ 被拦截<br>关卡: Quality Filter<br>未满足: gap_atr14_below_threshold<br><i>点击可复制</i>","信号 12:52:43 · call<br>结果: ✗ 被拦截<br>关卡: Quality Filter<br>未满足: gap_atr14_below_threshold<br><i>点击可复制</i>","信号 13:17:21 · put<br>结果: ✗ 被拦截<br>关卡: Quality Filter<br>未满足: gap_atr14_below_threshold<br><i>点击可复制</i>","信号 13:58:47 · put<br>结果: ✗ 被拦截<br>关卡: Quality Filter<br>未满足: gap_atr14_below_threshold<br><i>点击可复制</i>","信号 14:05:31 · put<br>结果: ✗ 被拦截<br>关卡: Quality Filter<br>未满足: gap_atr14_below_threshold<br><i>点击可复制</i>","信号 14:21:32 · put<br>结果: ✗ 被拦截<br>关卡: Quality Filter<br>未满足: gap_atr14_below_threshold<br><i>点击可复制</i>","信号 14:22:37 · put<br>结果: ✗ 被拦截<br>关卡: Quality Filter<br>未满足: gap_atr14_below_threshold<br><i>点击可复制</i>","信号 14:35:00 · call<br>结果: ✗ 被拦截<br>关卡: Quality Filter<br>未满足: gap_atr14_below_threshold<br><i>点击可复制</i>","信号 14:36:57 · put<br>结果: ✗ 被拦截<br>关卡: Quality Filter<br>未满足: gap_atr14_below_threshold<br><i>点击可复制</i>","信号 14:37:59 · put<br>结果: ✗ 被拦截<br>关卡: Quality Filter<br>未满足: gap_atr14_below_threshold<br><i>点击可复制</i>"],"hovertemplate":"%{hovertext}<extra></extra>","customdata":[["信号 09:49:43 · call","信号 09:49:43 · call · ✗ 被拦截 · Quality Filter · gap_atr14_below_threshold"],["信号 09:50:00 · call","信号 09:50:00 · call · ✗ 被拦截 · Quality Filter · gap_atr14_below_threshold"],["信号 09:52:43 · call","信号 09:52:43 · call · ✗ 被拦截 · Quality Filter · gap_atr14_below_threshold"],["信号 09:59:54 · put","信号 09:59:54 · put · ✗ 被拦截 · Quality Filter · gap_atr14_below_threshold"],["信号 10:03:52 · call","信号 10:03:52 · call · ✗ 被拦截 · Quality Filter · gap_atr14_below_threshold"],["信号 10:15:47 · put","信号 10:15:47 · put · ✗ 被拦截 · Quality Filter · gap_atr14_below_threshold"],["信号 10:21:37 · call","信号 10:21:37 · call · ✗ 被拦截 · Quality Filter · gap_atr14_below_threshold"],["信号 10:22:49 · call","信号 10:22:49 · call · ✗ 被拦截 · Quality Filter · gap_atr14_below_threshold"],["信号 10:25:00 · call","信号 10:25:00 · call · ✗ 被拦截 · Quality Filter · gap_atr14_below_threshold"],["信号 10:31:27 · call","信号 10:31:27 · call · ✗ 被拦截 · Quality Filter · gap_atr14_below_threshold"],["信号 10:32:53 · call","信号 10:32:53 · call · ✗ 被拦截 · Quality Filter · gap_atr14_below_threshold"],["信号 10:51:53 · call","信号 10:51:53 · call · ✗ 被拦截 · Quality Filter · gap_atr14_below_threshold"],["信号 10:52:58 · call","信号 10:52:58 · call · ✗ 被拦截 · Quality Filter · gap_atr14_below_threshold"],["信号 10:54:53 · call","信号 10:54:53 · call · ✗ 被拦截 · Quality Filter · gap_atr14_below_threshold"],["信号 11:00:47 · call","信号 11:00:47 · call · ✗ 被拦截 · Quality Filter · gap_atr14_below_threshold"],["信号 11:09:58 · call","信号 11:09:58 · call · ✗ 被拦截 · Quality Filter · gap_atr14_below_threshold"],["信号 11:18:38 · call","信号 11:18:38 · call · ✗ 被拦截 · Quality Filter · gap_atr14_below_threshold"],["信号 11:20:37 · call","信号 11:20:37 · call · ✗ 被拦截 · Quality Filter · gap_atr14_below_threshold"],["信号 11:27:57 · call","信号 11:27:57 · call · ✗ 被拦截 · Quality Filter · gap_atr14_below_threshold"],["信号 11:31:32 · call","信号 11:31:32 · call · ✗ 被拦截 · Quality Filter · gap_atr14_below_threshold"],["信号 11:33:26 · call","信号 11:33:26 · call · ✗ 被拦截 · Quality Filter · gap_atr14_below_threshold"],["信号 11:42:59 · put","信号 11:42:59 · put · ✗ 被拦截 · Quality Filter · gap_atr14_below_threshold"],["信号 12:17:32 · put","信号 12:17:32 · put · ✗ 被拦截 · Quality Filter · gap_atr14_below_threshold"],["信号 12:22:54 · put","信号 12:22:54 · put · ✗ 被拦截 · Quality Filter · gap_atr14_below_threshold"],["信号 12:36:38 · put","信号 12:36:38 · put · ✗ 被拦截 · Quality Filter · gap_atr14_below_threshold"],["信号 12:37:00 · put","信号 12:37:00 · put · ✗ 被拦截 · Quality Filter · gap_atr14_below_threshold"],["信号 12:52:43 · call","信号 12:52:43 · call · ✗ 被拦截 · Quality Filter · gap_atr14_below_threshold"],["信号 13:17:21 · put","信号 13:17:21 · put · ✗ 被拦截 · Quality Filter · gap_atr14_below_threshold"],["信号 13:58:47 · put","信号 13:58:47 · put · ✗ 被拦截 · Quality Filter · gap_atr14_below_threshold"],["信号 14:05:31 · put","信号 14:05:31 · put · ✗ 被拦截 · Quality Filter · gap_atr14_below_threshold"],["信号 14:21:32 · put","信号 14:21:32 · put · ✗ 被拦截 · Quality Filter · gap_atr14_below_threshold"],["信号 14:22:37 · put","信号 14:22:37 · put · ✗ 被拦截 · Quality Filter · gap_atr14_below_threshold"],["信号 14:35:00 · call","信号 14:35:00 · call · ✗ 被拦截 · Quality Filter · gap_atr14_below_threshold"],["信号 14:36:57 · put","信号 14:36:57 · put · ✗ 被拦截 · Quality Filter · gap_atr14_below_threshold"],["信号 14:37:59 · put","信号 14:37:59 · put · ✗ 被拦截 · Quality Filter · gap_atr14_below_threshold"]],"name":"✗ Quality Filter (35)","visible":"legendonly","showlegend":true},{"type":"scatter","mode":"markers","x":["11:04","11:05","11:40","11:41","12:01","12:16","14:27","14:28"],"y":[639.0,639.49,643.03,642.91,642.0,642.93,641.93,642.05],"marker":{"symbol":["triangle-down","triangle-down","triangle-down","triangle-down","triangle-down","triangle-down","triangle-up","triangle-up"],"color":"#3498db","size":9,"line":{"color":"#555","width":0.5}},"hovertext":["信号 11:04:22 · put<br>结果: ✗ 被拦截<br>关卡: Regime Filter<br>未满足: counter_trend_bull_put<br><i>点击可复制</i>","信号 11:05:00 · put<br>结果: ✗ 被拦截<br>关卡: Regime Filter<br>未满足: counter_trend_bull_put<br><i>点击可复制</i>","信号 11:40:38 · put<br>结果: ✗ 被拦截<br>关卡: Regime Filter<br>未满足: counter_trend_bull_put<br><i>点击可复制</i>","信号 11:41:00 · put<br>结果: ✗ 被拦截<br>关卡: Regime Filter<br>未满足: counter_trend_bull_put<br><i>点击可复制</i>","信号 12:01:32 · put<br>结果: ✗ 被拦截<br>关卡: Regime Filter<br>未满足: counter_trend_bull_put<br><i>点击可复制</i>","信号 12:16:48 · put<br>结果: ✗ 被拦截<br>关卡: Regime Filter<br>未满足: counter_trend_bull_put<br><i>点击可复制</i>","信号 14:27:43 · call<br>结果: ✗ 被拦截<br>关卡: Regime Filter<br>未满足: counter_trend_bear_call<br><i>点击可复制</i>","信号 14:28:00 · call<br>结果: ✗ 被拦截<br>关卡: Regime Filter<br>未满足: counter_trend_bear_call<br><i>点击可复制</i>"],"hovertemplate":"%{hovertext}<extra></extra>","customdata":[["信号 11:04:22 · put","信号 11:04:22 · put · ✗ 被拦截 · Regime Filter · counter_trend_bull_put"],["信号 11:05:00 · put","信号 11:05:00 · put · ✗ 被拦截 · Regime Filter · counter_trend_bull_put"],["信号 11:40:38 · put","信号 11:40:38 · put · ✗ 被拦截 · Regime Filter · counter_trend_bull_put"],["信号 11:41:00 · put","信号 11:41:00 · put · ✗ 被拦截 · Regime Filter · counter_trend_bull_put"],["信号 12:01:32 · put","信号 12:01:32 · put · ✗ 被拦截 · Regime Filter · counter_trend_bull_put"],["信号 12:16:48 · put","信号 12:16:48 · put · ✗ 被拦截 · Regime Filter · counter_trend_bull_put"],["信号 14:27:43 · call","信号 14:27:43 · call · ✗ 被拦截 · Regime Filter · counter_trend_bear_call"],["信号 14:28:00 · call","信号 14:28:00 · call · ✗ 被拦截 · Regime Filter · counter_trend_bear_call"]],"name":"✗ Regime Filter (8)","visible":"legendonly","showlegend":true},{"type":"scatter","mode":"markers","x":["09:50","10:13","10:23","10:24","10:30","10:55","13:21","13:55","14:00","14:06","14:20"],"y":[634.63,636.05,636.73,637.23,638.67,640.58,642.95,643.18,642.63,642.22,641.23],"marker":{"symbol":["triangle-up","triangle-up","triangle-up","triangle-up","triangle-up","triangle-up","triangle-down","triangle-down","triangle-down","triangle-down","triangle-down"],"color":"#34495e","size":9,"line":{"color":"#555","width":0.5}},"hovertext":["信号 09:50:38 · call<br>结果: ✗ 被拦截<br>关卡: Skip Score<br>未满足: score_over_cutoff<br><i>点击可复制</i>","信号 10:13:32 · call<br>结果: ✗ 被拦截<br>关卡: Skip Score<br>未满足: score_over_cutoff<br><i>点击可复制</i>","信号 10:23:54 · call<br>结果: ✗ 被拦截<br>关卡: Skip Score<br>未满足: score_over_cutoff<br><i>点击可复制</i>","信号 10:24:16 · call<br>结果: ✗ 被拦截<br>关卡: Skip Score<br>未满足: score_over_cutoff<br><i>点击可复制</i>","信号 10:30:37 · call<br>结果: ✗ 被拦截<br>关卡: Skip Score<br>未满足: score_over_cutoff<br><i>点击可复制</i>","信号 10:55:32 · call<br>结果: ✗ 被拦截<br>关卡: Skip Score<br>未满足: score_over_cutoff<br><i>点击可复制</i>","信号 13:21:39 · put<br>结果: ✗ 被拦截<br>关卡: Skip Score<br>未满足: score_over_cutoff<br><i>点击可复制</i>","信号 13:55:53 · put<br>结果: ✗ 被拦截<br>关卡: Skip Score<br>未满足: score_over_cutoff<br><i>点击可复制</i>","信号 14:00:59 · put<br>结果: ✗ 被拦截<br>关卡: Skip Score<br>未满足: score_over_cutoff<br><i>点击可复制</i>","信号 14:06:32 · put<br>结果: ✗ 被拦截<br>关卡: Skip Score<br>未满足: score_over_cutoff<br><i>点击可复制</i>","信号 14:20:48 · put<br>结果: ✗ 被拦截<br>关卡: Skip Score<br>未满足: score_over_cutoff<br><i>点击可复制</i>"],"hovertemplate":"%{hovertext}<extra></extra>","customdata":[["信号 09:50:38 · call","信号 09:50:38 · call · ✗ 被拦截 · Skip Score · score_over_cutoff"],["信号 10:13:32 · call","信号 10:13:32 · call · ✗ 被拦截 · Skip Score · score_over_cutoff"],["信号 10:23:54 · call","信号 10:23:54 · call · ✗ 被拦截 · Skip Score · score_over_cutoff"],["信号 10:24:16 · call","信号 10:24:16 · call · ✗ 被拦截 · Skip Score · score_over_cutoff"],["信号 10:30:37 · call","信号 10:30:37 · call · ✗ 被拦截 · Skip Score · score_over_cutoff"],["信号 10:55:32 · call","信号 10:55:32 · call · ✗ 被拦截 · Skip Score · score_over_cutoff"],["信号 13:21:39 · put","信号 13:21:39 · put · ✗ 被拦截 · Skip Score · score_over_cutoff"],["信号 13:55:53 · put","信号 13:55:53 · put · ✗ 被拦截 · Skip Score · score_over_cutoff"],["信号 14:00:59 · put","信号 14:00:59 · put · ✗ 被拦截 · Skip Score · score_over_cutoff"],["信号 14:06:32 · put","信号 14:06:32 · put · ✗ 被拦截 · Skip Score · score_over_cutoff"],["信号 14:20:48 · put","信号 14:20:48 · put · ✗ 被拦截 · Skip Score · score_over_cutoff"]],"name":"✗ Skip Score (11)","visible":"legendonly","showlegend":true},{"type":"scatter","mode":"markers","x":["11:17","11:22","11:23","11:24","11:30","11:32","11:45","11:47","12:09","12:30","12:44","12:45","13:10","13:26","14:34"],"y":[641.16,642.57,643.06,642.98,644.29,644.9,641.66,641.08,643.77,642.65,643.33,643.07,643.93,643.75,642.34],"marker":{"symbol":["triangle-up","triangle-up","triangle-up","triangle-up","triangle-up","triangle-up","triangle-down","triangle-down","triangle-up","triangle-up","triangle-up","triangle-up","triangle-up","triangle-up","triangle-up"],"color":"#8d6e63","size":9,"line":{"color":"#555","width":0.5}},"hovertext":["信号 11:17:53 · call<br>结果: ✗ 被拦截<br>关卡: Quote / Sizing / BP<br>未满足: option_quote_fetch_error<br><i>点击可复制</i>","信号 11:22:43 · call<br>结果: ✗ 被拦截<br>关卡: Quote / Sizing / BP<br>未满足: option_quote_fetch_error<br><i>点击可复制</i>","信号 11:23:48 · call<br>结果: ✗ 被拦截<br>关卡: Quote / Sizing / BP<br>未满足: option_quote_fetch_error<br><i>点击可复制</i>","信号 11:24:00 · call<br>结果: ✗ 被拦截<br>关卡: Quote / Sizing / BP<br>未满足: option_quote_fetch_error<br><i>点击可复制</i>","信号 11:30:32 · call<br>结果: ✗ 被拦截<br>关卡: Quote / Sizing / BP<br>未满足: option_quote_fetch_error<br><i>点击可复制</i>","信号 11:32:00 · call<br>结果: ✗ 被拦截<br>关卡: Quote / Sizing / BP<br>未满足: option_quote_fetch_error<br><i>点击可复制</i>","信号 11:45:53 · put<br>结果: ✗ 被拦截<br>关卡: Quote / Sizing / BP<br>未满足: option_quote_fetch_error<br><i>点击可复制</i>","信号 11:47:59 · put<br>结果: ✗ 被拦截<br>关卡: Quote / Sizing / BP<br>未满足: option_quote_fetch_error<br><i>点击可复制</i>","信号 12:09:49 · call<br>结果: ✗ 被拦截<br>关卡: Quote / Sizing / BP<br>未满足: option_quote_fetch_error<br><i>点击可复制</i>","信号 12:30:59 · call<br>结果: ✗ 被拦截<br>关卡: Quote / Sizing / BP<br>未满足: option_quote_fetch_error<br><i>点击可复制</i>","信号 12:44:48 · call<br>结果: ✗ 被拦截<br>关卡: Quote / Sizing / BP<br>未满足: option_quote_fetch_error<br><i>点击可复制</i>","信号 12:45:00 · call<br>结果: ✗ 被拦截<br>关卡: Quote / Sizing / BP<br>未满足: option_quote_fetch_error<br><i>点击可复制</i>","信号 13:10:43 · call<br>结果: ✗ 被拦截<br>关卡: Quote / Sizing / BP<br>未满足: option_quote_fetch_error<br><i>点击可复制</i>","信号 13:26:28 · call<br>结果: ✗ 被拦截<br>关卡: Quote / Sizing / BP<br>未满足: option_quote_fetch_error<br><i>点击可复制</i>","信号 14:34:48 · call<br>结果: ✗ 被拦截<br>关卡: Quote / Sizing / BP<br>未满足: option_quote_fetch_error<br><i>点击可复制</i>"],"hovertemplate":"%{hovertext}<extra></extra>","customdata":[["信号 11:17:53 · call","信号 11:17:53 · call · ✗ 被拦截 · Quote / Sizing / BP · option_quote_fetch_error"],["信号 11:22:43 · call","信号 11:22:43 · call · ✗ 被拦截 · Quote / Sizing / BP · option_quote_fetch_error"],["信号 11:23:48 · call","信号 11:23:48 · call · ✗ 被拦截 · Quote / Sizing / BP · option_quote_fetch_error"],["信号 11:24:00 · call","信号 11:24:00 · call · ✗ 被拦截 · Quote / Sizing / BP · option_quote_fetch_error"],["信号 11:30:32 · call","信号 11:30:32 · call · ✗ 被拦截 · Quote / Sizing / BP · option_quote_fetch_error"],["信号 11:32:00 · call","信号 11:32:00 · call · ✗ 被拦截 · Quote / Sizing / BP · option_quote_fetch_error"],["信号 11:45:53 · put","信号 11:45:53 · put · ✗ 被拦截 · Quote / Sizing / BP · option_quote_fetch_error"],["信号 11:47:59 · put","信号 11:47:59 · put · ✗ 被拦截 · Quote / Sizing / BP · option_quote_fetch_error"],["信号 12:09:49 · call","信号 12:09:49 · call · ✗ 被拦截 · Quote / Sizing / BP · option_quote_fetch_error"],["信号 12:30:59 · call","信号 12:30:59 · call · ✗ 被拦截 · Quote / Sizing / BP · option_quote_fetch_error"],["信号 12:44:48 · call","信号 12:44:48 · call · ✗ 被拦截 · Quote / Sizing / BP · option_quote_fetch_error"],["信号 12:45:00 · call","信号 12:45:00 · call · ✗ 被拦截 · Quote / Sizing / BP · option_quote_fetch_error"],["信号 13:10:43 · call","信号 13:10:43 · call · ✗ 被拦截 · Quote / Sizing / BP · option_quote_fetch_error"],["信号 13:26:28 · call","信号 13:26:28 · call · ✗ 被拦截 · Quote / Sizing / BP · option_quote_fetch_error"],["信号 14:34:48 · call","信号 14:34:48 · call · ✗ 被拦截 · Quote / Sizing / BP · option_quote_fetch_error"]],"name":"✗ Quote / Sizing / BP (15)","visible":"legendonly","showlegend":true}],"layout":{"xaxis":{"type":"category","tickangle":-45,"nticks":30,"rangeslider":{"visible":false},"title":"ET time"},"yaxis":{"title":"QQQ price","fixedrange":false},"shapes":[],"dragmode":"pan","margin":{"l":50,"r":30,"t":20,"b":60},"plot_bgcolor":"#ffffff","paper_bgcolor":"#fafafa","showlegend":true,"legend":{"orientation":"h","x":0,"y":1.08,"xanchor":"left","yanchor":"bottom"}}};
+// When loaded inside an iframe (daily page embed) tag the body so we can
+// hide the redundant trade table below.
+try { if (window.parent !== window.self) document.body.classList.add('embedded'); } catch (e) {}
+const chartDiv = document.getElementById('chart');
+Plotly.newPlot(chartDiv, FIG.data, FIG.layout, {
+    responsive: true,
+    displaylogo: false,
+    modeBarButtonsToRemove: ['lasso2d', 'select2d']
+});
+window.addEventListener('resize', () => Plotly.Plots.resize(chartDiv));
+
+// --- Pinned copy card -----------------------------------------------------
+//
+// Plotly's hover tooltip is non-interactive, so we hook plotly_click on
+// the entry / exit / signal traces and pop a sticky card that hosts a real
+// Copy button. customdata on each marker is `[title, copyText]`; we never
+// touch the click event for any other trace (e.g. candlestick body).
+(() => {
+  const card = document.getElementById('qt-copy-card');
+  if (!card) return;
+  const titleEl = card.querySelector('[data-qt-card-title]');
+  const textEl = card.querySelector('[data-qt-card-text]');
+  const copyBtn = card.querySelector('[data-qt-card-copy]');
+  const closeBtn = card.querySelector('[data-qt-card-close]');
+  let copyResetTimer = null;
+
+  function show(clientX, clientY, title, text) {
+    titleEl.textContent = title;
+    textEl.textContent = text;
+    card.dataset.copyText = text;
+    // Pre-render hidden so we can measure
+    card.style.left = '0px';
+    card.style.top = '0px';
+    card.hidden = false;
+    const rect = card.getBoundingClientRect();
+    const margin = 8;
+    let x = clientX + 12;
+    let y = clientY + 12;
+    if (x + rect.width + margin > window.innerWidth) x = clientX - rect.width - 12;
+    if (y + rect.height + margin > window.innerHeight) y = clientY - rect.height - 12;
+    card.style.left = Math.max(margin, x) + 'px';
+    card.style.top = Math.max(margin, y) + 'px';
+    copyBtn.classList.remove('copied');
+    copyBtn.textContent = '复制';
+  }
+  function hide() {
+    card.hidden = true;
+    if (copyResetTimer) { clearTimeout(copyResetTimer); copyResetTimer = null; }
+  }
+
+  chartDiv.on('plotly_click', (ev) => {
+    const pt = ev && ev.points && ev.points[0];
+    if (!pt) return;
+    const cd = pt.customdata;
+    if (!Array.isArray(cd) || cd.length < 2) return;
+    const orig = ev.event || {};
+    show(orig.clientX || 0, orig.clientY || 0, String(cd[0]), String(cd[1]));
+  });
+
+  copyBtn.addEventListener('click', async () => {
+    const text = card.dataset.copyText || '';
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(text);
+      ok = true;
+    } catch (e) {
+      // Fallback for older browsers / iframe sandboxing.
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.left = '-1000px';
+        document.body.appendChild(ta);
+        ta.select();
+        ok = document.execCommand('copy');
+        ta.remove();
+      } catch (e2) { ok = false; }
+    }
+    copyBtn.textContent = ok ? '已复制 ✓' : '复制失败';
+    copyBtn.classList.toggle('copied', ok);
+    if (copyResetTimer) clearTimeout(copyResetTimer);
+    copyResetTimer = setTimeout(() => {
+      copyBtn.textContent = '复制';
+      copyBtn.classList.remove('copied');
+    }, 1400);
+  });
+
+  closeBtn.addEventListener('click', hide);
+  document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') hide(); });
+  // Click-outside to dismiss, but ignore clicks landing back on the
+  // chart (that re-opens the card via plotly_click anyway).
+  document.addEventListener('click', (ev) => {
+    if (card.hidden) return;
+    if (card.contains(ev.target)) return;
+    if (chartDiv.contains(ev.target)) return;
+    hide();
+  });
+})();
+</script>
+</body>
+</html>
